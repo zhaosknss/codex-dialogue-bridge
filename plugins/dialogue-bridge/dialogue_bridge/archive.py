@@ -65,6 +65,7 @@ class Archive:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL,
                 ref TEXT NOT NULL, kind TEXT NOT NULL, sha256 TEXT
             );
+            CREATE INDEX IF NOT EXISTS changes_by_source ON history_changes(thread_id, id);
         """)
 
     def close(self):

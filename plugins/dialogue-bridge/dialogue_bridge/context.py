@@ -93,6 +93,13 @@ class Registry:
             config = json.loads((Path(directory) / "project.json").read_text(encoding="utf-8"))
             if name and config.get("context", {}).get("name") != name:
                 raise ValueError("The explicit directory does not match the selected background name")
+            # A path to the same registered space must honor the reader binding too.
+            if actor and (self.home / "registry.db").exists():
+                with self.database() as db:
+                    row = db.execute("SELECT directory,scopes FROM contexts JOIN bindings USING(name) "
+                                     "WHERE thread_id=?", (actor,)).fetchone()
+                if row and Path(row["directory"]).resolve() == Path(directory).resolve():
+                    return Path(directory), json.loads(row["scopes"])
             return Path(directory), None
         with self.database() as db:
             bound = db.execute("SELECT name, scopes FROM bindings WHERE thread_id=?", (actor,)).fetchone() if actor else None

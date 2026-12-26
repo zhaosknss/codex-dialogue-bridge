@@ -27,6 +27,9 @@ class Jobs:
                 CREATE TABLE IF NOT EXISTS settings(directory TEXT PRIMARY KEY, data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS progress(directory TEXT PRIMARY KEY, change_id INTEGER NOT NULL,
                     text_offset INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS reader_bookmarks(
+                    space TEXT NOT NULL, reader TEXT NOT NULL, source TEXT NOT NULL,
+                    position INTEGER NOT NULL, PRIMARY KEY(space, reader, source));
                 CREATE TABLE IF NOT EXISTS model_results(job_id TEXT PRIMARY KEY, data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS jobs(
                     id TEXT PRIMARY KEY, directory TEXT NOT NULL, name TEXT NOT NULL,

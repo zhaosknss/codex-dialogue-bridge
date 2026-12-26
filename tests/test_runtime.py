@@ -81,6 +81,130 @@ class RuntimeTests(unittest.TestCase):
         self.b = BridgeService(dispatch, actor=B)
         self.counter = 0
 
+    def start_tracking(self, service=None, **selection):
+        reader = service or self.reader
+        args = {"name": "Fictional space", **selection}
+        page = reader.call("catch_up", args)
+        self.assertEqual(page["mode"], "start")
+        reader.call("bookmark", {**args, "page_token": page["page_token"], "start_here": True})
+        return page
+
+    def test_peer_correction_survives_unrelated_shared_save_and_other_readers(self):
+        self.prepare_shared()
+        other = BridgeService(dispatch, actor=UNBOUND)
+        self.start_tracking()
+        self.start_tracking(other)
+        correction = "Pause the export. Discuss the failure first."
+        self.history.data[B].append(turn("b2", user("m2", correction)))
+        self.sync()
+        other.call("shared_update", {"name": "Fictional space", **self.write(),
+            "coverage_token": self.current()["coverage"]["token"], "reason": "Refine story only.",
+            "entries": [self.entry(text="Only discuss the story example.")]})
+        opened = self.current()
+        self.assertFalse(opened["shared_needs_review"])
+        self.assertEqual(opened["catch_up"]["changes"], 1)
+        before = len(self.history.reads)
+        page = self.reader.call("catch_up")
+        self.assertEqual(page["mode"], "changes")
+        self.assertEqual(page["sources"][0]["items"][0]["excerpt"], correction)
+        self.assertEqual(self.reader.call("catch_up"), page)
+        hook = hook_result({"hook_event_name": "SessionStart", "session_id": READER},
+                           dispatcher=dispatch, environ={})
+        text = hook["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("bridge_catch_up", text)
+        self.assertNotIn(correction, text)
+        self.assertEqual(len(self.history.reads), before)
+        self.reader.call("bookmark", {"page_token": page["page_token"]})
+        self.assertEqual(self.current()["revision"], opened["revision"])
+        self.assertEqual(self.reader.call("catch_up")["mode"], "idle")
+        self.assertEqual(other.call("catch_up", {"name": "Fictional space"})["mode"], "changes")
+
+    def test_sample_is_bounded_requires_explicit_start_and_has_no_false_read_receipt(self):
+        self.connect()
+        self.assertEqual(self.reader.call("catch_up")["peers"]["unindexed"], 2)
+        self.history.data[A].append(turn("z", user("last", "X" * 5000),
+            {"type": "agentMessage", "id": "reply", "text": "Candidate."},
+            {"type": "agentMessage", "id": "status", "text": "Checking.", "phase": "commentary"}))
+        self.sync()
+        page = self.reader.call("catch_up", {"source": A})
+        card = page["sources"][0]
+        self.assertEqual(card["messages"], 5)
+        self.assertEqual(len(card["items"]), 2)
+        self.assertLess(len(card["items"][0]["excerpt"]), card["items"][0]["chars"])
+        self.assertEqual(card["items"][1]["excerpt"], "Candidate.")
+        with self.assertRaisesRegex(ValueError, "start_here"):
+            self.reader.call("bookmark", {"source": A, "page_token": page["page_token"]})
+        self.start_tracking(source=A)
+        self.assertEqual(self.reader.call("catch_up")["peers"]["start"], 1)
+        self.assertFalse(self.reader.call("inbox")["contributions"])
+
+    def test_changed_page_and_other_host_cannot_advance_a_reader(self):
+        self.prepare_shared()
+        page = self.reader.call("catch_up")
+        args = {"name": "Fictional space", "start_here": True, "page_token": page["page_token"]}
+        with self.assertRaisesRegex(ValueError, "actual host"):
+            self.host.call("bookmark", {**args, "actor": READER})
+        with self.assertRaisesRegex(ValueError, "Page changed"):
+            BridgeService(dispatch, actor=UNBOUND).call("bookmark", args)
+        self.history.data[B].append(turn("b2", user("x", "Later correction.")))
+        self.sync()
+        with self.assertRaisesRegex(ValueError, "Page changed"):
+            self.reader.call("bookmark", args)
+        self.start_tracking()
+        self.history.data[B][-1] = turn("b2", user("x", "Edited."))
+        self.sync()
+        old = self.reader.call("catch_up")
+        self.assertEqual(old["sources"][0]["items"][0]["kind"], "updated")
+        self.history.data[B].pop()
+        self.sync()
+        with self.assertRaisesRegex(ValueError, "Page changed"):
+            self.reader.call("bookmark", {"page_token": old["page_token"]})
+        removed = self.reader.call("catch_up")["sources"][0]["items"]
+        self.assertEqual(len(removed), 1)
+        self.assertEqual(removed[0]["kind"], "removed")
+        self.assertIsNone(removed[0]["excerpt"])
+
+    def test_catch_up_respects_reader_scope_by_name_and_path_and_excludes_self(self):
+        self.connect(scopes=["story"])
+        self.sync()
+        for args in ({}, {"name": "Fictional space"}, {"directory": str(self.directory)}):
+            page = self.reader.call("catch_up", args)
+            self.assertEqual([x["thread"] for x in page["sources"]], [A])
+            self.assertNotIn(B, json.dumps(page))
+            with self.assertRaisesRegex(ValueError, "scope"):
+                self.reader.call("catch_up", {**args, "source": B})
+        self.assertEqual(self.a.call("catch_up", {"name": "Fictional space"})["mode"], "idle")
+        self.start_tracking()
+        self.history.data[B].append(turn("secret", user("m2", "Outside scope.")))
+        self.sync()
+        self.assertEqual(self.reader.call("catch_up")["mode"], "idle")
+        Registry().bind("Fictional space", READER)
+        self.assertEqual(self.reader.call("catch_up")["sources"][0]["thread"], B)
+
+    def test_quiet_peer_visible_and_pages_advance_only_over_displayed_items(self):
+        self.prepare_shared()
+        self.start_tracking()
+        self.history.data[A].extend(turn("extra-" + str(i), user("u", str(i))) for i in range(27))
+        self.history.data[B].append(turn("rare", user("x", "Only one.")))
+        self.sync()
+        page = self.reader.call("catch_up")
+        self.assertTrue(page["more_pages"])
+        self.assertEqual([x["thread"] for x in page["sources"]], [A, B])
+        refs = []
+        for _ in range(5):
+            if page["mode"] == "idle":
+                break
+            items = [i for s in page["sources"] for i in s["items"]]
+            self.assertLessEqual(len(items), 12)
+            refs.extend(i["ref"] for i in items)
+            self.reader.call("bookmark", {"page_token": page["page_token"]})
+            with self.assertRaisesRegex(ValueError, "Page changed"):
+                self.reader.call("bookmark", {"page_token": page["page_token"]})
+            page = self.reader.call("catch_up")
+        self.assertEqual(page["mode"], "idle")
+        self.assertEqual(len(set(refs)), 28)
+        self.assertEqual(len(refs), 28)
+
     def test_ongoing_connection_is_available_to_selected_sources_without_waking_them(self):
         self.reader.call("connect", {"name": "Ongoing fictional", "directory": str(self.directory),
             "sources": [{"thread": A, "scope": "story"}, {"thread": B, "scope": "research"}],
