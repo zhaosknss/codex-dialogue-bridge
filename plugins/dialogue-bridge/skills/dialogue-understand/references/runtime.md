@@ -56,6 +56,41 @@ Use `sync` when fresh source text is needed. Inspect source coverage, errors and
 pending jobs. A failed source read is not an empty conversation, and indexing
 history does not mean that a model has semantically reviewed all of it.
 
+## Reader bookmarks
+
+With a real host chat, `open.catch_up` counts visible peer chats by state.
+Hooks carry those counts without advancing anything. They may precede a queued
+sync. For a current check, finish `sync` within the selected connection and
+check for errors. The feed reads only the local index, excludes this host's own
+messages and cannot detect earlier edits that have not been reindexed.
+
+1. Call `catch_up` with the same space and optional `scopes` as the task.
+   Use `source` to focus on one selected peer UUID. No conversation starts.
+2. In `start`, each card samples the latest user message and latest
+   non-commentary reply, which may come from different turns. Recover older
+   decisions and exceptions via search, shared entries and original evidence.
+   For ongoing tracking, establish the starting point after that initial
+   orientation using `bookmark` with the same selection, the exact `page_token`
+   and `start_here: true`. This deliberately starts at the indexed head.
+   It makes no claim about reading the older messages.
+3. In `changes`, check `latest_user_ahead` first if present. Its tail previews
+   a user message still waiting on a later page. For any consequential item
+   use `evidence` with its ref, including neighbors or offsets as needed.
+   `seq` is local conversation order. The feed pages in index event order
+   and folds multiple edits per ref to the current version. Removed messages
+   have no current excerpt. Reconsider claims that rely on them.
+4. Once the page has been handled under the requested tracking scope,
+   call `bookmark` with the same selection and token, omitting `start_here`.
+   If the page changed, preview again. Use `more_pages` and the returned
+   `remaining_peers` counts to continue. A bookmark covers all cards shown.
+   Narrow the preview first if only one peer should advance.
+5. `idle` means no page is available. Check `peers.unindexed` and freshness
+   separately. Never infer authorization or completion from the feed.
+
+Bookmarks are local to this private runtime, space, reader and peer. They are
+independent of shared edits, proposal receipts and exports. A new chat starts
+its own positions. Read-only questions never require saving a bookmark.
+
 ## Expand evidence only as needed
 
 `search` accepts `{name, query, role?, limit?, chars?}` and searches indexed original

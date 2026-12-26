@@ -34,6 +34,11 @@ independent view, and return useful sourced contributions. Shared documents and
 the index change as evidence accumulates; this public skill does not store private
 user experiences. Each chat may challenge the coordinator.
 
+For an ongoing connection, after syncing and orienting this reader, establish
+its own [starting bookmarks](../dialogue-understand/references/runtime.md#reader-bookmarks).
+Check existing changes first. Never reset a returning reader because another
+chat updated the shared summary. Links alone require no saved bookmark.
+
 If the request names a project document or Skill to review, continue from the
 selected evidence to [a project file proposal](../dialogue-understand/references/runtime.md#review-a-project-file-edit).
 

@@ -29,6 +29,20 @@ Shared understanding informs this chat's task. It does not replace the user's
 current instructions, project rules or permission to act. Links alone request
 background understanding; they do not resume unfinished source tasks.
 
+## Return to work after another chat moved on
+
+When asked to catch up, check the selected peers before relying on the shared
+summary. Follow [reader bookmarks](references/runtime.md#reader-bookmarks).
+A shared save can predate a correction or cover an unrelated topic. Use the
+reader's own changes even when the shared summary appears current. Look for a
+later user clarification before continuing a plan, and verify current project
+state before treating a reported result as complete.
+
+Explain what changed for this task, what still stands, and what remains open.
+Keep exploratory alternatives separate from decisions. No need to report every
+status message. Move the local bookmark only after processing the page within
+an ongoing connection or a request to save progress. Leave it alone for previews.
+
 ## Reconsider using experience
 
 Build a cumulative, revisable interpretation from actual examples, corrections,

@@ -148,8 +148,10 @@ TOOLS = [
     _tool("sync", "Read selected source history incrementally, or queue its collection. Does not message or resume source chats.", {
         "queue": {"type": "boolean"}, "full": {"type": "boolean"}}),
     _tool("catch_up", "Preview indexed peer changes since this host chat's own bookmarks. New sources show samples only. No sync or advancement.", {
+        "scopes": {"type": "array", "items": {"type": "string"}},
         "source": _s("Optional selected peer UUID to focus on one source")}, readonly=True),
     _tool("bookmark", "Save this host chat's position for the exact catch_up page. Does not acknowledge, approve or update shared work.", {
+        "scopes": {"type": "array", "items": {"type": "string"}},
         "source": _s("Same optional selected peer as in catch_up"),
         "page_token": _s("Exact token returned by catch_up"),
         "start_here": {"type": "boolean", "description": "Required true only for a starting sample. Earlier history stays searchable."}},

@@ -51,6 +51,25 @@ useful findings back to its own work.
 You do not need to write a handoff document, fill in roles, or prepare JSON.
 Opening background as a reader keeps future source enrollment a separate choice.
 
+### Catch up after working in a different chat (local development branch)
+
+> I was away from the release discussion. Did anything change what we should do next?
+
+Suppose a test chat recorded a request to pause the release. Meanwhile a
+different chat refreshed the shared notes about packaging. Returning readers
+can still see the pause even if the shared notes now look current. Each chat
+keeps its own place in the selected peer histories.
+
+On first use, ask Bridge to catch up and start tracking from here. It samples
+recent messages and can look up earlier decisions. On later visits, Bridge can
+show what changed since this chat's last bookmark. A preview leaves that
+bookmark alone. Other readers keep their own positions. The feed uses locally
+indexed text and needs a successful sync to reflect new work.
+
+See [reader bookmarks](plugins/dialogue-bridge/skills/dialogue-understand/references/runtime.md#reader-bookmarks)
+for the local workflow. This feature requires this checkout and is absent from
+the pinned release below.
+
 ### Review a change to a project Skill or document
 
 Open your project's local Codex chat with Dialogue Bridge and ask, “Check these

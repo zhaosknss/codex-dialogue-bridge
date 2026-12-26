@@ -119,6 +119,32 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.reader.call("catch_up")["mode"], "idle")
         self.assertEqual(other.call("catch_up", {"name": "Fictional space"})["mode"], "changes")
 
+    def test_scoped_start_does_not_mark_other_sources_and_round_trips_over_mcp_stdio(self):
+        self.prepare_shared()
+        env = dict(os.environ, CODEX_THREAD_ID=READER, PYTHONIOENCODING="utf-8",
+                   PYTHONPATH=os.pathsep.join(sys.path))
+        env.pop("DIALOGUE_BRIDGE_PYTHON", None)
+
+        def invoke(action, **args):
+            requests = [
+                {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+                {"method": "notifications/initialized"},
+                {"id": 2, "method": "tools/call", "params": {"name": "bridge_" + action, "arguments": args}},
+            ]
+            raw = "".join(json.dumps({"jsonrpc": "2.0", **r}) + "\n" for r in requests)
+            proc = subprocess.run([sys.executable, "-B", str(PLUGIN / "scripts/bridge_service.py"), "mcp", "--no-worker"],
+                                  env=env, input=raw, text=True, encoding="utf-8", capture_output=True,
+                                  timeout=15, check=True)
+            result = json.loads(proc.stdout.splitlines()[-1])["result"]
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        page = invoke("catch_up", scopes=["story"])
+        self.assertNotIn(B, json.dumps(page))
+        saved = invoke("bookmark", scopes=["story"], start_here=True, page_token=page["page_token"])
+        self.assertEqual(saved["saved"], 1)
+        self.assertEqual(invoke("catch_up")["sources"][0]["thread"], B)
+
     def test_sample_is_bounded_requires_explicit_start_and_has_no_false_read_receipt(self):
         self.connect()
         self.assertEqual(self.reader.call("catch_up")["peers"]["unindexed"], 2)
@@ -180,6 +206,27 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.reader.call("catch_up")["mode"], "idle")
         Registry().bind("Fictional space", READER)
         self.assertEqual(self.reader.call("catch_up")["sources"][0]["thread"], B)
+
+    def test_late_user_pause_is_visible_before_the_backlog_and_not_consumed_by_preview(self):
+        self.prepare_shared()
+        self.start_tracking()
+        self.history.data[A].extend(turn(f"progress-{i:03}", {
+            "type": "agentMessage", "phase": "commentary", "id": "step", "text": "Checking."})
+            for i in range(24))
+        self.history.data[A].append(turn("z", user("pause", "Details. " * 100 + "Pause the export.")))
+        self.sync()
+        page = self.reader.call("catch_up")
+        preview = page["sources"][0]["latest_user_ahead"]
+        self.assertTrue(preview["tail"].endswith("Pause the export."))
+        self.assertLess(len(preview["tail"]), preview["chars"])
+        self.sync()  # Identical refresh must not invalidate a page.
+        for _ in range(2):
+            self.reader.call("bookmark", {"page_token": page["page_token"]})
+            page = self.reader.call("catch_up")
+        self.assertEqual(page["sources"][0]["items"][0]["ref"], preview["ref"])
+        self.assertNotIn("latest_user_ahead", page["sources"][0])
+        original = self.reader.call("evidence", {"ref": preview["ref"], "before": 0})
+        self.assertTrue(original["messages"][0]["text"].endswith("Pause the export."))
 
     def test_quiet_peer_visible_and_pages_advance_only_over_displayed_items(self):
         self.prepare_shared()
